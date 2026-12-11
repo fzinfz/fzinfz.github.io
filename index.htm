@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ferro's Home</title>
+  <link rel="shortcut icon" href="#">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-yaml@4/dist/js-yaml.min.js"></script>
+
+  <style>
+    [v-cloak] {
+      display: none;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen text-slate-900 antialiased">
+  <div id="app" v-cloak class="mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-8 sm:px-6 lg:px-8">
+    <header class="mb-8 text-center">
+      <h1 class="text-2xl font-medium tracking-tight text-slate-500">{{ config.title }}</h1>
+    </header>
+
+    <main class="flex-1 space-y-8">
+      <div v-if="error" class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        {{ error }}
+      </div>
+
+      <section v-for="(section, sectionIdx) in config.sections" :key="`${section.title}-${sectionIdx}`"
+        class="space-y-3">
+        <h2 class="text-3xl font-semibold tracking-tight text-slate-800">{{ section.title }}</h2>
+
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div v-for="(group, groupIdx) in (section.groups || [])" :key="groupIdx"
+            class="inline-flex rounded-md shadow-sm" role="group">
+            <a v-for="(item, itemIdx) in (group.items || [])" :key="item.url + item.name" :href="item.url"
+              target="_blank" rel="noopener noreferrer" :class="[
+                'relative inline-flex items-center border px-3.5 py-2 text-sm font-medium transition-colors duration-150 focus:z-10 focus:outline-none focus:ring-2 focus:ring-offset-1 hover:z-10',
+                variantClasses(item.variant || group.variant),
+                groupItemRadius(itemIdx, (group.items || []).length),
+                itemIdx > 0 ? '-ml-px' : ''
+              ]">
+              {{ item.name }}
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="mt-12 border-t border-slate-200 pt-6 text-center text-sm text-slate-600">
+      <p class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <template v-for="(link, idx) in footerLinks" :key="link.url">
+          <span v-if="idx > 0" class="text-slate-300" aria-hidden="true">|</span>
+          <a :href="link.url" target="_blank" rel="noopener noreferrer"
+            class="text-sky-600 transition-colors hover:text-sky-800 hover:underline">
+            {{ link.name }}
+          </a>
+        </template>
+
+        <template v-if="emailConfig">
+          <span v-if="footerLinks.length > 0" class="text-slate-300" aria-hidden="true">|</span>
+          <a :href="emailRevealed ? `mailto:${emailAddress}` : '#'" :target="emailRevealed ? '_blank' : undefined"
+            rel="noopener noreferrer" class="text-sky-600 transition-colors hover:text-sky-800 hover:underline"
+            @mouseenter="revealEmail" @focus="revealEmail" @click="onEmailClick">
+            {{ emailRevealed ? emailAddress : emailConfig.label }}
+          </a>
+        </template>
+
+        <template v-if="ipv4 || ipv6">
+          <span v-if="footerLinks.length > 0 || emailConfig" class="text-slate-300" aria-hidden="true">|</span>
+          <span class="inline-flex flex-wrap items-center justify-center gap-x-2 font-mono text-xs text-slate-500">
+            <span v-if="ipv4">IPv4: {{ ipv4 }}</span>
+            <span v-if="ipv4 && ipv6" class="text-slate-300" aria-hidden="true">/</span>
+            <span v-if="ipv6">IPv6: {{ ipv6 }}</span>
+          </span>
+        </template>
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    const { createApp, ref, computed, onMounted } = Vue;
+
+    const VARIANT_CLASSES = {
+      info: 'border-cyan-500 bg-white text-cyan-700 hover:bg-cyan-500 hover:text-white focus:ring-cyan-400',
+      success: 'border-emerald-600 bg-white text-emerald-700 hover:bg-emerald-600 hover:text-white focus:ring-emerald-500',
+      primary: 'border-sky-600 bg-white text-sky-700 hover:bg-sky-600 hover:text-white focus:ring-sky-500',
+      warning: 'border-amber-500 bg-white text-amber-700 hover:bg-amber-500 hover:text-white focus:ring-amber-400',
+      danger: 'border-rose-600 bg-white text-rose-700 hover:bg-rose-600 hover:text-white focus:ring-rose-500',
+      secondary: 'border-slate-400 bg-white text-slate-700 hover:bg-slate-600 hover:text-white focus:ring-slate-400'
+    };
+
+    const IPV4_SOURCES = [
+      'https://ipv4.icanhazip.com',
+      'https://v4.ident.me/.json',
+      'https://api.ipify.org?format=json'
+    ];
+
+    const IPV6_SOURCES = [
+      'https://ipv6.icanhazip.com',
+      'https://v6.ident.me/.json'
+    ];
+
+    function isValidIpv4(ip) {
+      if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip)) return false;
+      return ip.split('.').every((octet) => Number(octet) <= 255);
+    }
+
+    function isValidIpv6(ip) {
+      return ip.includes(':') && /^[0-9a-fA-F:]+$/.test(ip);
+    }
+
+    async function fetchIpFromUrl(url, timeoutMs = 3000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) return '';
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await response.json();
+          return (data.ip || data.address || '').trim();
+        }
+        return (await response.text()).trim();
+      } catch {
+        return '';
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function detectIp(sources, validator) {
+      for (const url of sources) {
+        const candidate = await fetchIpFromUrl(url);
+        if (validator(candidate)) {
+          return candidate;
+        }
+      }
+      return '';
+    }
+
+    createApp({
+      setup() {
+        const config = ref({
+          title: "Ferro's Home",
+          sections: [],
+          footer: { links: [] }
+        });
+        const error = ref('');
+        const emailRevealed = ref(false);
+        const ipv4 = ref('');
+        const ipv6 = ref('');
+
+        const footerLinks = computed(() => config.value.footer?.links || []);
+        const emailConfig = computed(() => config.value.footer?.email || null);
+        const emailAddress = computed(() => {
+          if (!emailConfig.value) return '';
+          return `${emailConfig.value.user}@${emailConfig.value.domain}`;
+        });
+
+        function variantClasses(variant = 'info') {
+          return VARIANT_CLASSES[variant] || VARIANT_CLASSES.info;
+        }
+
+        function groupItemRadius(index, total) {
+          if (total === 1) return 'rounded-md';
+          if (index === 0) return 'rounded-l-md';
+          if (index === total - 1) return 'rounded-r-md';
+          return 'rounded-none';
+        }
+
+        function revealEmail() {
+          emailRevealed.value = true;
+        }
+
+        function onEmailClick(event) {
+          if (!emailRevealed.value) {
+            event.preventDefault();
+            emailRevealed.value = true;
+          }
+        }
+
+        onMounted(async () => {
+          detectIp(IPV4_SOURCES, isValidIpv4).then((ip) => {
+            ipv4.value = ip;
+          });
+          detectIp(IPV6_SOURCES, isValidIpv6).then((ip) => {
+            ipv6.value = ip;
+          });
+
+          try {
+            const response = await fetch('./sites.yaml', { cache: 'no-cache' });
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const yamlText = await response.text();
+            const parsed = jsyaml.load(yamlText);
+            if (!parsed || typeof parsed !== 'object') {
+              throw new Error('Invalid YAML structure');
+            }
+            config.value = parsed;
+            if (parsed.title) {
+              document.title = parsed.title;
+            }
+          } catch (err) {
+            error.value = `Failed to load sites.yaml (${err.message}). Serve this folder over HTTP(S) rather than opening via file://.`;
+          }
+        });
+
+        return {
+          config,
+          error,
+          emailRevealed,
+          ipv4,
+          ipv6,
+          footerLinks,
+          emailConfig,
+          emailAddress,
+          variantClasses,
+          groupItemRadius,
+          revealEmail,
+          onEmailClick
+        };
+      }
+    }).mount('#app');
+  </script>
+
+</html>

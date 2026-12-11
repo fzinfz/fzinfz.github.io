@@ -1,0 +1,57 @@
+title: Ferro's Home
+
+sections:
+  - title: Web Tools
+    groups:
+      - items:
+          - name: Excel To Markdown
+            url: https://html.ferro.pro/md.html
+      - items:
+          - name: Text Tools
+            url: https://html.ferro.pro/txt.html
+          - name: QR
+            url: https://html.ferro.pro/vue3/qr-code.html
+  - title: Scripts on Github
+    groups:
+      - items:
+          - name: Linux Shell
+            url: https://github.com/fzinfz/scripts/tree/master/linux
+          - name: Network
+            url: https://github.com/fzinfz/scripts/tree/master/nw
+          - name: Lib
+            url: https://github.com/fzinfz/scripts/tree/master/lib
+      - items:
+          - name: PowerShell
+            url: https://github.com/fzinfz/scripts/tree/master/powershell
+      - items:
+          - name: Python
+            url: https://github.com/fzinfz?tab=repositories&q=&type=source&language=python
+
+  - title: Tech Notes
+    groups:
+      - items:
+          - name: Linux
+            url: https://notes.ferro.pro/linux/
+          - name: Networking
+            url: https://notes.ferro.pro/linux/nw
+      - items:
+          - name: Networking
+            url: https://notes.ferro.pro/nw/
+      - items:
+          - name: Virtualization
+            url: https://notes.ferro.pro/vt/
+      - variant: success
+        items:
+          - name: Web Tools
+            url: https://notes.ferro.pro/apps/web/
+
+footer:
+  links:
+    - name: Github
+      url: https://github.com/fzinfz/
+    - name: Docker Hub
+      url: https://hub.docker.com/r/fzinfz/
+  email:
+    label: E-Mail
+    user: admin
+    domain: ferro.pro
